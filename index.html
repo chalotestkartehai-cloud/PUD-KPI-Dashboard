@@ -13,8 +13,6 @@
             --bg: #f8fafc;
             --card-bg: #ffffff;
             --border: #e2e8f0;
-            --success: #10b981;
-            --danger: #ef4444;
             --delhi: #3b82f6;
             --blr: #f97316;
         }
@@ -34,10 +32,40 @@
         .brand-tab.active { background: var(--accent); color: white; }
         .brand-tab:hover:not(.active) { background: #f1f5f9; }
 
+        /* Test Bar (For Local file testing) */
+        .test-bar {
+            background: #fffbeb;
+            border: 1px solid #fcd34d;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .test-bar input {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 14px;
+            min-width: 300px;
+        }
+        .test-bar button {
+            padding: 8px 15px;
+            background: #f59e0b;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
         /* Sync Bar */
         .sync-bar { background: var(--card-bg); padding: 15px 20px; border-radius: 8px; border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
         .sync-info { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--secondary); }
-        .btn-refresh { background: var(--primary); color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+        .btn-refresh { background: var(--primary); color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; }
 
         /* KPI Cards */
         .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px; }
@@ -54,9 +82,8 @@
         .chart-card h3 { font-size: 16px; margin-bottom: 15px; color: var(--primary); }
 
         /* Data Table */
-        .table-card { background: var(--card-bg); border-radius: 10px; border: 1px solid var(--border); overflow: hidden; margin-bottom: 30px; }
+        .table-card { background: var(--card-bg); border-radius: 10px; border: 1px solid var(--border); overflow: hidden; }
         .table-header { padding: 15px 20px; border-bottom: 1px solid var(--border); background: #f8fafc; }
-        .table-header h3 { font-size: 16px; }
         .table-wrap { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; font-size: 13px; }
         th { background: #f1f5f9; color: var(--secondary); text-align: left; padding: 12px 15px; font-weight: 600; white-space: nowrap; }
@@ -93,6 +120,13 @@
         </div>
     </div>
 
+    <!-- THIS BAR ALLOWS YOU TO TEST LOCALLY WITHOUT A SERVER -->
+    <div class="test-bar">
+        <strong>Local Testing:</strong> Paste the published CSV link here to view data instantly. 
+        <input type="text" id="manualCsvUrl" placeholder="Paste published Google Sheet CSV URL here..." value="https://docs.google.com/spreadsheets/d/e/2PACX-1vRCP-EbzRNgJcN1dL4C9iixV5UC_PId90xwkP8kW9Lvf9J2VKr_mppeJbhHwq1gE3umulgB3mWJM_vb/pub?gid=307944905&single=true&output=csv">
+        <button onclick="loadManualUrl()">Load Data</button>
+    </div>
+
     <div class="sync-bar">
         <div class="sync-info">
             <span>🟢 Live Data Synced</span>
@@ -101,7 +135,6 @@
         <button class="btn-refresh" onclick="fetchData(currentBrand)">🔄 Refresh Data</button>
     </div>
 
-    <!-- KPIs -->
     <div class="kpi-grid">
         <div class="kpi-card">
             <div class="kpi-title">Total Pickup (YTD)</div>
@@ -128,7 +161,7 @@
             </div>
         </div>
         <div class="kpi-card">
-            <div class="kpi-title">24Hrs Closure %</div>
+            <div class="kpi-title">4Hrs Closure %</div>
             <div class="kpi-value" id="kpi-24hr">-</div>
             <div class="kpi-split">
                 <span class="split-delhi">Delhi: <span id="kpi-24hr-delhi">-</span></span>
@@ -145,7 +178,6 @@
         </div>
     </div>
 
-    <!-- Charts -->
     <div class="charts-grid">
         <div class="chart-card">
             <h3>Total Pickup Raised (Monthly)</h3>
@@ -157,7 +189,6 @@
         </div>
     </div>
 
-    <!-- Data Table -->
     <div class="table-card">
         <div class="table-header">
             <h3>Detailed Monthly Performance</h3>
@@ -166,7 +197,8 @@
             <table>
                 <thead>
                     <tr>
-                        <th>PUD / Month</th>
+                        <th>PUD</th>
+                        <th>Month</th>
                         <th>Total Pickup</th>
                         <th>Validation Pass</th>
                         <th>Validation Pass%</th>
@@ -174,7 +206,7 @@
                         <th>WO Created</th>
                         <th>Mobile Load</th>
                         <th>IOT Load</th>
-                        <th>24Hrs %</th>
+                        <th>4Hrs Closure%</th>
                         <th>2D TAT %</th>
                         <th>E2E TAT</th>
                         <th>NPS%</th>
@@ -189,7 +221,6 @@
 </div>
 
 <script>
-    // --- CORRECTED CSV URLs ---
     const SHEET_URLS = {
         'oneplus': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRCP-EbzRNgJcN1dL4C9iixV5UC_PId90xwkP8kW9Lvf9J2VKr_mppeJbhHwq1gE3umulgB3mWJM_vb/pub?gid=0&single=true&output=csv',
         'oppo': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRCP-EbzRNgJcN1dL4C9iixV5UC_PId90xwkP8kW9Lvf9J2VKr_mppeJbhHwq1gE3umulgB3mWJM_vb/pub?gid=307944905&single=true&output=csv',
@@ -200,29 +231,34 @@
     let chartPickupInstance = null;
     let chartValidationInstance = null;
 
+    function loadManualUrl() {
+        const url = document.getElementById('manualCsvUrl').value;
+        if (!url) return alert("Please paste a URL first");
+        fetchAndRender(url);
+    }
+
     async function fetchData(brand) {
         currentBrand = brand;
-        
-        // Update Tabs UI
         document.querySelectorAll('.brand-tab').forEach(t => t.classList.remove('active'));
         event.target.classList.add('active');
+        fetchAndRender(SHEET_URLS[brand]);
+    }
 
-        // Show Loading
+    async function fetchAndRender(url) {
         document.getElementById('loading').style.display = 'flex';
         document.getElementById('errorMsg').style.display = 'none';
 
         try {
-            const response = await fetch(SHEET_URLS[brand]);
-            if (!response.ok) throw new Error("Network response failed. Ensure the sheet is published to the web as CSV.");
+            const response = await fetch(url);
+            if (!response.ok) throw new Error("Network response failed. Make sure the sheet is Published to Web as CSV.");
             
             const csvText = await response.text();
-            if (csvText.includes('<!DOCTYPE html>')) throw new Error("Google returned an HTML page. Check Publish to Web settings.");
+            if (csvText.includes('<!DOCTYPE html>')) throw new Error("Google returned an HTML page. Check your Publish to Web settings.");
 
             const parsedData = parseCSV(csvText);
             if (parsedData.length === 0) throw new Error("No data rows found in the CSV.");
 
             processAndRender(parsedData);
-            
             document.getElementById('sync-time').innerText = `Synced ${parsedData.length} rows • ${new Date().toLocaleTimeString()}`;
             document.getElementById('loading').style.display = 'none';
 
@@ -237,14 +273,11 @@
     function parseCSV(text) {
         const lines = text.split('\n').filter(line => line.trim() !== '');
         if (lines.length < 2) return [];
-
         const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
         const data = [];
-
         for (let i = 1; i < lines.length; i++) {
             const values = lines[i].split(',');
             if (values.length !== headers.length) continue;
-
             const row = {};
             headers.forEach((header, index) => {
                 row[header] = values[index].replace(/"/g, '').trim();
@@ -254,9 +287,23 @@
         return data;
     }
 
+    // Fuzzy header matching to avoid exact text mismatch errors
+    function findKey(obj, searchStr) {
+        const cleanSearch = searchStr.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+        for (const key in obj) {
+            const cleanKey = key.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+            if (cleanKey === cleanSearch) return key;
+        }
+        return null;
+    }
+    function getVal(row, searchStr) {
+        const key = findKey(row, searchStr);
+        return key ? row[key] : undefined;
+    }
+
     function processAndRender(data) {
-        const delhiData = data.filter(r => r['PUD / Month'] && r['PUD / Month'].includes('Delhi'));
-        const blrData = data.filter(r => r['PUD / Month'] && r['PUD / Month'].includes('BLR'));
+        const delhiData = data.filter(r => getVal(r, 'PUD') && getVal(r, 'PUD').includes('Delhi'));
+        const blrData = data.filter(r => getVal(r, 'PUD') && getVal(r, 'PUD').includes('BLR'));
 
         let totalPickupYTD = 0, delhiPickupYTD = 0, blrPickupYTD = 0;
         let delhiValSum = 0, blrValSum = 0;
@@ -264,19 +311,19 @@
         let delhiEscSum = 0, blrEscSum = 0;
 
         delhiData.forEach(row => {
-            const p = parseFloat(row['Total Pickup']) || 0;
+            const p = parseFloat(getVal(row, 'Total Pickup')) || 0;
             delhiPickupYTD += p; totalPickupYTD += p;
-            delhiValSum += parseFloat(row['Validation Pass%']) || 0;
-            delhi24Sum += parseFloat(row['24Hrs %']) || 0;
-            delhiEscSum += parseFloat(row['Escalation%']) || 0;
+            delhiValSum += parseFloat(getVal(row, 'Validation Pass%')) || 0;
+            delhi24Sum += parseFloat(getVal(row, '4Hrs Closure%')) || 0;
+            delhiEscSum += parseFloat(getVal(row, 'Escalation%')) || 0;
         });
 
         blrData.forEach(row => {
-            const p = parseFloat(row['Total Pickup']) || 0;
+            const p = parseFloat(getVal(row, 'Total Pickup')) || 0;
             blrPickupYTD += p; totalPickupYTD += p;
-            blrValSum += parseFloat(row['Validation Pass%']) || 0;
-            blr24Sum += parseFloat(row['24Hrs %']) || 0;
-            blrEscSum += parseFloat(row['Escalation%']) || 0;
+            blrValSum += parseFloat(getVal(row, 'Validation Pass%')) || 0;
+            blr24Sum += parseFloat(getVal(row, '4Hrs Closure%')) || 0;
+            blrEscSum += parseFloat(getVal(row, 'Escalation%')) || 0;
         });
 
         const delhiValAvg = delhiData.length ? (delhiValSum / delhiData.length) : 0;
@@ -291,8 +338,8 @@
         const blrEscAvg = blrData.length ? (blrEscSum / blrData.length) : 0;
         const overallEscAvg = (delhiEscAvg + blrEscAvg) / 2;
 
-        const delhiNps = delhiData.length ? delhiData[delhiData.length - 1]['NPS%'] : '-';
-        const blrNps = blrData.length ? blrData[blrData.length - 1]['NPS%'] : '-';
+        const delhiNps = delhiData.length ? getVal(delhiData[delhiData.length - 1], 'NPS%') : '-';
+        const blrNps = blrData.length ? getVal(blrData[blrData.length - 1], 'NPS%') : '-';
         const overallNps = delhiNps !== '-' && blrNps !== '-' ? ((parseFloat(delhiNps) + parseFloat(blrNps)) / 2).toFixed(1) + '%' : '-';
 
         document.getElementById('kpi-pickup').innerText = totalPickupYTD.toLocaleString();
@@ -319,22 +366,24 @@
         tbody.innerHTML = '';
         [...delhiData, ...blrData].forEach(row => {
             const tr = document.createElement('tr');
-            const locClass = row['PUD / Month'].includes('Delhi') ? 'loc-delhi' : 'loc-blr';
+            const locVal = getVal(row, 'PUD');
+            const locClass = locVal.includes('Delhi') ? 'loc-delhi' : 'loc-blr';
             tr.innerHTML = `
-                <td class="${locClass}">${row['PUD / Month']}</td>
-                <td>${parseInt(row['Total Pickup']).toLocaleString() || 0}</td>
-                <td>${parseInt(row['Validation Pass']).toLocaleString() || 0}</td>
-                <td>${row['Validation Pass%'] || '0%'}</td>
-                <td>${parseInt(row['Delivered']).toLocaleString() || 0}</td>
-                <td>${parseInt(row['WO Created']).toLocaleString() || 0}</td>
-                <td>${parseInt(row['Mobile Load']).toLocaleString() || 0}</td>
-                <td>${parseInt(row['IOT Load']).toLocaleString() || 0}</td>
-                <td>${row['24Hrs %'] || '0%'}</td>
-                <td>${row['2D TAT %'] || '0%'}</td>
-                <td>${row['E2E TAT'] || '-'}</td>
-                <td>${row['NPS%'] || '0%'}</td>
-                <td>${row['Escalation%'] || '0%'}</td>
-                <td>${row['Manpower'] || '0'}</td>
+                <td class="${locClass}">${locVal}</td>
+                <td>${getVal(row, 'Month')}</td>
+                <td>${parseInt(getVal(row, 'Total Pickup')).toLocaleString() || 0}</td>
+                <td>${parseInt(getVal(row, 'Validation Pass')).toLocaleString() || 0}</td>
+                <td>${getVal(row, 'Validation Pass%') || '0%'}</td>
+                <td>${parseInt(getVal(row, 'Delivered')).toLocaleString() || 0}</td>
+                <td>${parseInt(getVal(row, 'WO Created')).toLocaleString() || 0}</td>
+                <td>${parseInt(getVal(row, 'Mobile Load')).toLocaleString() || 0}</td>
+                <td>${parseInt(getVal(row, 'IOT Load')).toLocaleString() || 0}</td>
+                <td>${getVal(row, '4Hrs Closure%') || '0%'}</td>
+                <td>${getVal(row, '2D TAT %') || '0%'}</td>
+                <td>${getVal(row, 'E2E TAT') || '-'}</td>
+                <td>${getVal(row, 'NPS%') || '0%'}</td>
+                <td>${getVal(row, 'Escalation%') || '0%'}</td>
+                <td>${getVal(row, 'Manpower') || '0'}</td>
             `;
             tbody.appendChild(tr);
         });
@@ -346,16 +395,13 @@
         if (chartPickupInstance) chartPickupInstance.destroy();
         if (chartValidationInstance) chartValidationInstance.destroy();
 
-        const labels = delhiData.map(r => {
-            const parts = r['PUD / Month'].split('·');
-            return parts.length > 1 ? parts[1].trim() : r['PUD / Month'];
-        });
+        const labels = delhiData.map(r => getVal(r, 'Month'));
 
-        const delhiPickup = delhiData.map(r => parseFloat(r['Total Pickup']) || 0);
-        const blrPickup = blrData.map(r => parseFloat(r['Total Pickup']) || 0);
+        const delhiPickup = delhiData.map(r => parseFloat(getVal(r, 'Total Pickup')) || 0);
+        const blrPickup = blrData.map(r => parseFloat(getVal(r, 'Total Pickup')) || 0);
         
-        const delhiVal = delhiData.map(r => parseFloat(r['Validation Pass%']) || 0);
-        const blrVal = blrData.map(r => parseFloat(r['Validation Pass%']) || 0);
+        const delhiVal = delhiData.map(r => parseFloat(getVal(r, 'Validation Pass%')) || 0);
+        const blrVal = blrData.map(r => parseFloat(getVal(r, 'Validation Pass%')) || 0);
 
         const ctxPickup = document.getElementById('chartPickup').getContext('2d');
         chartPickupInstance = new Chart(ctxPickup, {
@@ -386,8 +432,7 @@
 
     // Initialize on load
     window.onload = () => {
-        // Default to OPPO on load
-        document.querySelectorAll('.brand-tab')[1].click();
+        loadManualUrl(); // Loads data from the input box by default
     };
 </script>
 
