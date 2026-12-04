@@ -229,7 +229,6 @@
 </div>
 
 <script>
-    // Register the DataLabels plugin
     Chart.register(ChartDataLabels);
 
     const SHEET_URLS = {
@@ -284,7 +283,6 @@
         }
     }
 
-    // Get Percentage (contains %)
     function getPct(row, searchStr) {
         for (const key in row) {
             const cleanKey = key.replace(/[^a-zA-Z0-9%]/g, '').toLowerCase();
@@ -297,7 +295,6 @@
         return 0;
     }
 
-    // Get Number (does NOT contain %)
     function getNum(row, searchStr) {
         for (const key in row) {
             const cleanKey = key.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
@@ -452,10 +449,10 @@
                 plugins: { 
                     legend: { position: 'top' },
                     datalabels: { 
-                        color: '#ffffff', // White text
+                        color: '#475569', // Dark grey text
                         anchor: 'end', 
                         align: 'top', // Top of the bar
-                        offset: 2,
+                        offset: 4,
                         font: { weight: 'bold', size: 11 }, 
                         formatter: (val) => val > 0 ? formatK(val) : '' 
                     }
@@ -484,6 +481,7 @@
                     datalabels: {
                         color: '#475569',
                         align: 'top',
+                        offset: 4,
                         font: { weight: 'bold', size: 10 },
                         formatter: (val) => val > 0 ? val.toFixed(1) + '%' : ''
                     }
@@ -560,7 +558,6 @@
         cl.innerHTML += `<li><strong>Historical Low:</strong> ${worstNps.loc} recorded its lowest NPS of <strong>${worstNps.val.toFixed(1)}%</strong> in ${worstNps.month}.</li>`;
     }
 
-    // Load OnePlus by default
     window.onload = () => {
         fetchData('oneplus', 'tab-oneplus'); 
     };
