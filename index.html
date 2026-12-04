@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PUD KPI Dashboard 2026 | Advanced</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chart.js DataLabels Plugin to show numbers on charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
         :root {
@@ -39,10 +41,6 @@
         .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 8px; transition: 0.2s;}
         .btn-primary { background: var(--primary); color: white; }
         .btn-primary:hover { background: #1e293b; }
-        .btn-accent { background: var(--accent); color: white; }
-        .btn-accent:hover { background: #0f766e; }
-        .btn-outline { background: white; border: 1px solid var(--border); color: var(--primary); }
-        .btn-outline:hover { background: #f8fafc; }
 
         /* KPI Cards */
         .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
@@ -64,14 +62,12 @@
         .insight-list li { margin-bottom: 10px; padding-left: 15px; position: relative; line-height: 1.4; }
         .insight-list li::before { content: '•'; position: absolute; left: 0; color: var(--secondary); }
         
-        /* Trend Colors */
         .trend-up { color: var(--success); font-weight: bold; }
         .trend-down { color: var(--danger); font-weight: bold; }
-        .trend-neutral { color: var(--secondary); font-weight: bold; }
 
         /* Charts */
         .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px; }
-        .chart-card { background: var(--card-bg); padding: 20px; border-radius: 10px; border: 1px solid var(--border); height: 350px; position: relative; }
+        .chart-card { background: var(--card-bg); padding: 20px; border-radius: 10px; border: 1px solid var(--border); height: 400px; position: relative; }
         .chart-card h3 { font-size: 15px; margin-bottom: 10px; color: var(--primary); font-weight: 600;}
 
         /* Data Table */
@@ -186,15 +182,15 @@
         </div>
     </div>
 
-    <!-- Charts (Replaced with Impactful Metrics) -->
+    <!-- Charts -->
     <div class="charts-grid">
         <div class="chart-card">
             <h3>Volume Trend: Total Pickups (Monthly)</h3>
             <canvas id="chartPickup"></canvas>
         </div>
         <div class="chart-card">
-            <h3>Efficiency Trend: E2E Turnaround Time (Days) - Lower is Better</h3>
-            <canvas id="chartTAT"></canvas>
+            <h3>Performance Comparison: Best vs Worst Month</h3>
+            <canvas id="chartBestWorst"></canvas>
         </div>
     </div>
 
@@ -233,6 +229,9 @@
 </div>
 
 <script>
+    // Register the DataLabels plugin
+    Chart.register(ChartDataLabels);
+
     const SHEET_URLS = {
         'oneplus': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRCP-EbzRNgJcN1dL4C9iixV5UC_PId90xwkP8kW9Lvf9J2VKr_mppeJbhHwq1gE3umulgB3mWJM_vb/pub?gid=0&single=true&output=csv',
         'oppo': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRCP-EbzRNgJcN1dL4C9iixV5UC_PId90xwkP8kW9Lvf9J2VKr_mppeJbhHwq1gE3umulgB3mWJM_vb/pub?gid=307944905&single=true&output=csv',
@@ -243,7 +242,7 @@
     let currentTabId = 'tab-oppo';
     let globalData = [];
     let chartPickupInstance = null;
-    let chartTATInstance = null;
+    let chartBestWorstInstance = null;
 
     async function fetchData(brand, tabId) {
         currentBrand = brand;
@@ -260,6 +259,7 @@
             if (!response.ok) throw new Error("Network error.");
             const csvText = await response.text();
             
+            // Robust CSV Parser
             const lines = csvText.split('\n').filter(line => line.trim() !== '');
             const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
             globalData = [];
@@ -285,25 +285,43 @@
         }
     }
 
-    function getKey(row, searchStr) {
-        const cleanSearch = searchStr.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+    // --- FIXED HELPER FUNCTIONS ---
+    
+    // Specifically gets a percentage column (header must contain '%')
+    function getPct(row, searchStr) {
         for (const key in row) {
-            const cleanKey = key.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-            if (cleanKey === cleanSearch) return key;
+            const cleanKey = key.replace(/[^a-zA-Z0-9%]/g, '').toLowerCase();
+            const cleanSearch = searchStr.replace(/[^a-zA-Z0-9%]/g, '').toLowerCase();
+            // Check if key matches and has %
+            if (cleanKey === cleanSearch && cleanKey.includes('%')) {
+                const cleaned = row[key].toString().replace(/,/g, '').replace(/[^0-9.]/g, '');
+                return parseFloat(cleaned) || 0;
+            }
         }
-        return null;
+        return 0;
     }
 
+    // Specifically gets a raw number column (header must NOT contain '%')
     function getNum(row, searchStr) {
-        const key = getKey(row, searchStr);
-        if (!key || !row[key]) return 0;
-        const cleaned = row[key].toString().replace(/,/g, '').replace(/[^0-9.]/g, '');
-        return parseFloat(cleaned) || 0;
+        for (const key in row) {
+            const cleanKey = key.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+            const cleanSearch = searchStr.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+            // Check if key matches and does NOT have %
+            if (cleanKey === cleanSearch && !key.includes('%')) {
+                const cleaned = row[key].toString().replace(/,/g, '').replace(/[^0-9.]/g, '');
+                return parseFloat(cleaned) || 0;
+            }
+        }
+        return 0;
     }
 
     function getStr(row, searchStr) {
-        const key = getKey(row, searchStr);
-        return key ? row[key] : '-';
+        const cleanSearch = searchStr.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+        for (const key in row) {
+            const cleanKey = key.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+            if (cleanKey === cleanSearch) return row[key];
+        }
+        return '-';
     }
 
     function processAndRender(data) {
@@ -319,17 +337,17 @@
         delhiData.forEach(row => {
             const p = getNum(row, 'Total Pickup');
             delhiPickupYTD += p; totalPickupYTD += p;
-            delhiValSum += getNum(row, 'Validation Pass%');
-            delhi24Sum += getNum(row, '24Hrs Closure%');
-            delhiEscSum += getNum(row, 'Escalation%');
+            delhiValSum += getPct(row, 'Validation Pass%');
+            delhi24Sum += getPct(row, '24Hrs Closure%');
+            delhiEscSum += getPct(row, 'Escalation%');
         });
 
         blrData.forEach(row => {
             const p = getNum(row, 'Total Pickup');
             blrPickupYTD += p; totalPickupYTD += p;
-            blrValSum += getNum(row, 'Validation Pass%');
-            blr24Sum += getNum(row, '24Hrs Closure%');
-            blrEscSum += getNum(row, 'Escalation%');
+            blrValSum += getPct(row, 'Validation Pass%');
+            blr24Sum += getPct(row, '24Hrs Closure%');
+            blrEscSum += getPct(row, 'Escalation%');
         });
 
         const delhiValAvg = delhiData.length ? (delhiValSum / delhiData.length) : 0;
@@ -344,8 +362,8 @@
         const blrEscAvg = blrData.length ? (blrEscSum / blrData.length) : 0;
         const overallEscAvg = (delhiEscAvg + blrEscAvg) / 2;
 
-        const delhiNps = delhiData.length ? getNum(delhiData[delhiData.length - 1], 'NPS%') : 0;
-        const blrNps = blrData.length ? getNum(blrData[blrData.length - 1], 'NPS%') : 0;
+        const delhiNps = delhiData.length ? getPct(delhiData[delhiData.length - 1], 'NPS%') : 0;
+        const blrNps = blrData.length ? getPct(blrData[blrData.length - 1], 'NPS%') : 0;
         const overallNps = delhiNps > 0 && blrNps > 0 ? ((delhiNps + blrNps) / 2).toFixed(1) : '-';
 
         document.getElementById('kpi-pickup').innerText = totalPickupYTD.toLocaleString();
@@ -381,10 +399,10 @@
             const locVal = getStr(row, 'PUD');
             const locClass = locVal.includes('Delhi') ? 'loc-delhi' : 'loc-blr';
             
-            const valPassPct = getNum(row, 'Validation Pass%').toFixed(1) + '%';
-            const hrs24Pct = getNum(row, '24Hrs Closure%').toFixed(1) + '%';
-            const npsVal = getNum(row, 'NPS%').toFixed(1) + '%';
-            const escVal = getNum(row, 'Escalation%').toFixed(2) + '%';
+            const valPassPct = getPct(row, 'Validation Pass%').toFixed(1) + '%';
+            const hrs24Pct = getPct(row, '24Hrs Closure%').toFixed(1) + '%';
+            const npsVal = getPct(row, 'NPS%').toFixed(1) + '%';
+            const escVal = getPct(row, 'Escalation%').toFixed(2) + '%';
             const respVal = getStr(row, 'Response%'); 
 
             tr.innerHTML = `
@@ -398,8 +416,8 @@
                 <td>${getNum(row, 'Mobile Load').toLocaleString()}</td>
                 <td>${getNum(row, 'IOT Load').toLocaleString()}</td>
                 <td>${hrs24Pct}</td>
-                <td>${getStr(row, '2D TAT %')}</td>
-                <td>${getStr(row, 'E2E TAT')}</td>
+                <td>${getPct(row, '2D TAT%')}%</td>
+                <td>${getNum(row, 'E2E TAT')}</td>
                 <td>${npsVal}</td>
                 <td>${escVal}</td>
                 <td>${respVal}</td>
@@ -409,14 +427,13 @@
         });
     }
 
-    // --- UPDATED CHARTS ---
     function renderCharts(delhiData, blrData) {
         if (chartPickupInstance) chartPickupInstance.destroy();
-        if (chartTATInstance) chartTATInstance.destroy();
+        if (chartBestWorstInstance) chartBestWorstInstance.destroy();
 
         const labels = delhiData.map(r => getStr(r, 'Month'));
         
-        // Chart 1: Total Pickup
+        // Chart 1: Total Pickup with Data Labels
         const delhiPickup = delhiData.map(r => getNum(r, 'Total Pickup'));
         const blrPickup = blrData.map(r => getNum(r, 'Total Pickup'));
 
@@ -431,33 +448,47 @@
             },
             options: { 
                 responsive: true, maintainAspectRatio: false, 
-                plugins: { legend: { position: 'top' } }, 
+                plugins: { 
+                    legend: { position: 'top' },
+                    datalabels: { color: '#fff', font: { weight: 'bold', size: 10 }, formatter: (val) => val > 0 ? val : '' }
+                }, 
                 scales: { y: { beginAtZero: true } } 
             }
         });
 
-        // Chart 2: E2E TAT (Turnaround Time)
-        const delhiTat = delhiData.map(r => getNum(r, 'E2E TAT'));
-        const blrTat = blrData.map(r => getNum(r, 'E2E TAT'));
+        // Chart 2: Best vs Worst Month (Validation Pass%)
+        let bestMonth = { val: -1, label: '' };
+        let worstMonth = { val: 101, label: '' };
+        
+        delhiData.forEach(r => {
+            const val = getPct(r, 'Validation Pass%');
+            const label = getStr(r, 'Month');
+            if (val > bestMonth.val) bestMonth = { val, label };
+            if (val < worstMonth.val) worstMonth = { val, label };
+        });
 
-        chartTATInstance = new Chart(document.getElementById('chartTAT').getContext('2d'), {
-            type: 'line',
+        chartBestWorstInstance = new Chart(document.getElementById('chartBestWorst').getContext('2d'), {
+            type: 'bar',
             data: {
-                labels: labels,
-                datasets: [
-                    { label: 'Delhi TAT (Days)', data: delhiTat, borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.1)', tension: 0.3, fill: true },
-                    { label: 'BLR TAT (Days)', data: blrTat, borderColor: '#f97316', backgroundColor: 'rgba(249, 115, 22, 0.1)', tension: 0.3, fill: true }
-                ]
+                labels: ['Best Month (' + bestMonth.label + ')', 'Worst Month (' + worstMonth.label + ')'],
+                datasets: [{
+                    label: 'Validation Pass %',
+                    data: [bestMonth.val, worstMonth.val],
+                    backgroundColor: ['#10b981', '#ef4444'],
+                    borderRadius: 4
+                }]
             },
             options: { 
                 responsive: true, maintainAspectRatio: false, 
-                plugins: { legend: { position: 'top' } }, 
-                scales: { y: { beginAtZero: true, title: { display: true, text: 'Days' } } } 
+                plugins: { 
+                    legend: { display: false },
+                    datalabels: { color: '#fff', anchor: 'end', align: 'top', font: { weight: 'bold', size: 14 }, formatter: (val) => val.toFixed(1) + '%' }
+                }, 
+                scales: { y: { beginAtZero: true, max: 100 } } 
             }
         });
     }
 
-    // --- ADVANCED INSIGHTS GENERATOR (FIXED) ---
     function generateInsights(delhiData, blrData) {
         const hl = document.getElementById('highlightsList');
         const cl = document.getElementById('concernsList');
@@ -472,49 +503,45 @@
         const latestD = delhiData[delhiData.length - 1];
         const prevD = delhiData[delhiData.length - 2];
         
-        // 1. MoM Trend (Validation Pass%)
-        const dValCurr = getNum(latestD, 'Validation Pass%');
-        const dValPrev = getNum(prevD, 'Validation Pass%');
+        // Use getPct to ensure we get percentages correctly
+        const dValCurr = getPct(latestD, 'Validation Pass%');
+        const dValPrev = getPct(prevD, 'Validation Pass%');
         const dValDiff = dValCurr - dValPrev;
-        const dValTrendClass = dValDiff >= 0 ? 'trend-up' : 'trend-down';
-        const dValTrendIcon = dValDiff >= 0 ? '▲' : '▼';
-
-        // 2. MoM Trend (NPS%)
-        const dNpsCurr = getNum(latestD, 'NPS%');
-        const dNpsPrev = getNum(prevD, 'NPS%');
+        
+        const dNpsCurr = getPct(latestD, 'NPS%');
+        const dNpsPrev = getPct(prevD, 'NPS%');
         const dNpsDiff = dNpsCurr - dNpsPrev;
-        const dNpsTrendClass = dNpsDiff >= 0 ? 'trend-up' : 'trend-down';
-        const dNpsTrendIcon = dNpsDiff >= 0 ? '▲' : '▼';
 
-        // 3. MoM Trend (24Hrs Closure%)
-        const d24Curr = getNum(latestD, '24Hrs Closure%');
-        const d24Prev = getNum(prevD, '24Hrs Closure%');
+        const d24Curr = getPct(latestD, '24Hrs Closure%');
+        const d24Prev = getPct(prevD, '24Hrs Closure%');
         const d24Diff = d24Curr - d24Prev;
-        const d24TrendClass = d24Diff >= 0 ? 'trend-up' : 'trend-down';
-        const d24TrendIcon = d24Diff >= 0 ? '▲' : '▼';
 
-        // 4. MoM Trend (E2E TAT) - Lower is better
-        const dTatCurr = getNum(latestD, 'E2E TAT');
-        const dTatPrev = getNum(prevD, 'E2E TAT');
-        const dTatDiff = dTatCurr - dTatPrev;
-        const dTatTrendClass = dTatDiff <= 0 ? 'trend-up' : 'trend-down'; 
-        const dTatTrendIcon = dTatDiff <= 0 ? '▼' : '▲';
+        // Build text with correct class names
+        const valTrend = dValDiff >= 0 ? `<span class="trend-up">▲ ${dValDiff.toFixed(1)}%</span>` : `<span class="trend-down">▼ ${Math.abs(dValDiff).toFixed(1)}%</span>`;
+        hl.innerHTML += `<li><strong>Validation Trend (Delhi):</strong> Current is <strong>${dValCurr.toFixed(1)}%</strong> vs last month <strong>${dValPrev.toFixed(1)}%</strong> (${valTrend})</li>`;
 
-        // --- BUILD HIGHLIGHTS ---
-        hl.innerHTML += `<li><strong>Validation Trend (Delhi):</strong> Current is <strong>${dValCurr.toFixed(1)}%</strong> vs last month <strong>${dValPrev.toFixed(1)}%</strong> (<span class="${dValTrendClass}">${dValTrendIcon} ${Math.abs(dValDiff).toFixed(1)}%</span>)</li>`;
-        hl.innerHTML += `<li><strong>NPS Trend (Delhi):</strong> Current is <strong>${dNpsCurr.toFixed(1)}%</strong> vs last month <strong>${dNpsPrev.toFixed(1)}%</strong> (<span class="${dNpsTrendClass}">${dNpsTrendIcon} ${Math.abs(dNpsDiff).toFixed(1)}%</span>)</li>`;
-        hl.innerHTML += `<li><strong>24Hrs Closure Trend (Delhi):</strong> Improved from <strong>${d24Prev.toFixed(1)}%</strong> to <strong>${d24Curr.toFixed(1)}%</strong> (<span class="${d24TrendClass}">${d24TrendIcon} ${Math.abs(d24Diff).toFixed(1)}%</span>)</li>`;
+        const npsTrend = dNpsDiff >= 0 ? `<span class="trend-up">▲ ${dNpsDiff.toFixed(1)}%</span>` : `<span class="trend-down">▼ ${Math.abs(dNpsDiff).toFixed(1)}%</span>`;
+        hl.innerHTML += `<li><strong>NPS Trend (Delhi):</strong> Current is <strong>${dNpsCurr.toFixed(1)}%</strong> vs last month <strong>${dNpsPrev.toFixed(1)}%</strong> (${npsTrend})</li>`;
+
+        const h24Trend = d24Diff >= 0 ? `<span class="trend-up">▲ ${d24Diff.toFixed(1)}%</span>` : `<span class="trend-down">▼ ${Math.abs(d24Diff).toFixed(1)}%</span>`;
+        hl.innerHTML += `<li><strong>24Hrs Closure Trend (Delhi):</strong> Improved from <strong>${d24Prev.toFixed(1)}%</strong> to <strong>${d24Curr.toFixed(1)}%</strong> (${h24Trend})</li>`;
 
         let bestVal = { val: -1, month: '', loc: '' };
         [...delhiData, ...blrData].forEach(r => {
-            const val = getNum(r, 'Validation Pass%');
+            const val = getPct(r, 'Validation Pass%');
             if (val > bestVal.val) bestVal = { val, month: getStr(r, 'Month'), loc: getStr(r, 'PUD') };
         });
         hl.innerHTML += `<li><strong>Historical Peak:</strong> ${bestVal.loc} hit a record Validation Pass of <strong>${bestVal.val.toFixed(1)}%</strong> in ${bestVal.month}.</li>`;
 
 
-        // --- BUILD CONCERNS ---
-        cl.innerHTML += `<li><strong>E2E TAT Trend (Delhi):</strong> Currently at <strong>${dTatCurr} days</strong> vs <strong>${dTatPrev} days</strong> last month (<span class="${dTatTrendClass}">${dTatTrendIcon} ${Math.abs(dTatDiff)} days</span>). ${dTatDiff > 0 ? 'Needs immediate attention.' : ''}</li>`;
+        const dTatCurr = getNum(latestD, 'E2E TAT');
+        const dTatPrev = getNum(prevD, 'E2E TAT');
+        const dTatDiff = dTatCurr - dTatPrev;
+        
+        const tatTrendClass = dTatDiff <= 0 ? 'trend-up' : 'trend-down';
+        const tatTrendIcon = dTatDiff <= 0 ? '▼' : '▲';
+
+        cl.innerHTML += `<li><strong>E2E TAT Trend (Delhi):</strong> Currently at <strong>${dTatCurr} days</strong> vs <strong>${dTatPrev} days</strong> last month (<span class="${tatTrendClass}">${tatTrendIcon} ${Math.abs(dTatDiff)} days</span>).</li>`;
         
         if (dValDiff < 0) {
             cl.innerHTML += `<li><strong>Validation Drop:</strong> Delhi saw a decline of <strong>${Math.abs(dValDiff).toFixed(1)}%</strong> in Validation Pass% this month.</li>`;
@@ -525,7 +552,7 @@
 
         let worstNps = { val: 101, month: '', loc: '' };
         [...delhiData, ...blrData].forEach(r => {
-            const nps = getNum(r, 'NPS%');
+            const nps = getPct(r, 'NPS%');
             if (nps < worstNps.val) worstNps = { val: nps, month: getStr(r, 'Month'), loc: getStr(r, 'PUD') };
         });
         cl.innerHTML += `<li><strong>Historical Low:</strong> ${worstNps.loc} recorded its lowest NPS of <strong>${worstNps.val.toFixed(1)}%</strong> in ${worstNps.month}.</li>`;
