@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PUD KPI Dashboard 2026 | Advanced</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- Chart.js DataLabels Plugin -->
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
@@ -383,43 +382,88 @@
         generateInsights(delhiData, blrData); 
     }
 
+    // --- UPDATED TABLE RENDER WITH TREND ARROWS ---
     function renderTable(data) {
         const tbody = document.getElementById('tableBody');
         tbody.innerHTML = '';
-        data.forEach(row => {
-            const tr = document.createElement('tr');
-            const locVal = getStr(row, 'PUD');
-            const locClass = locVal.includes('Delhi') ? 'loc-delhi' : 'loc-blr';
-            
-            const valPassPct = getPct(row, 'Validation Pass%').toFixed(1) + '%';
-            const hrs24Pct = getPct(row, '24Hrs Closure%').toFixed(1) + '%';
-            const npsVal = getPct(row, 'NPS%').toFixed(1) + '%';
-            const escVal = getPct(row, 'Escalation%').toFixed(2) + '%';
-            const respVal = getStr(row, 'Response%'); 
+        
+        // Group data by PUD to calculate trends
+        const groupedData = data.reduce((acc, row) => {
+            const pud = getStr(row, 'PUD');
+            if (!acc[pud]) acc[pud] = [];
+            acc[pud].push(row);
+            return acc;
+        }, {});
 
-            tr.innerHTML = `
-                <td class="${locClass}">${locVal}</td>
-                <td>${getStr(row, 'Month')}</td>
-                <td>${getNum(row, 'Total Pickup').toLocaleString()}</td>
-                <td>${getNum(row, 'Validation Pass').toLocaleString()}</td>
-                <td>${valPassPct}</td>
-                <td>${getNum(row, 'Delivered').toLocaleString()}</td>
-                <td>${getNum(row, 'WO Created').toLocaleString()}</td>
-                <td>${getNum(row, 'Mobile Load').toLocaleString()}</td>
-                <td>${getNum(row, 'IOT Load').toLocaleString()}</td>
-                <td>${hrs24Pct}</td>
-                <td>${getPct(row, '2D TAT%')}%</td>
-                <td>${getNum(row, 'E2E TAT')}</td>
-                <td>${npsVal}</td>
-                <td>${escVal}</td>
-                <td>${respVal}</td>
-                <td>${getNum(row, 'Manpower')}</td>
-            `;
-            tbody.appendChild(tr);
-        });
+        // Process each PUD group separately to track history
+        for (const pud in groupedData) {
+            const rows = groupedData[pud];
+            
+            rows.forEach((row, index) => {
+                const tr = document.createElement('tr');
+                const locVal = getStr(row, 'PUD');
+                const locClass = locVal.includes('Delhi') ? 'loc-delhi' : 'loc-blr';
+                
+                // Helper to generate trend arrow HTML
+                const getTrendHTML = (currVal, prevVal, isLowerBetter = false, isPercent = false, decimals = 0) => {
+                    if (prevVal === undefined || prevVal === null || index === 0) {
+                        return `<span style="color: #94a3b8;">-</span>`; // No trend for first row
+                    }
+                    
+                    const diff = currVal - prevVal;
+                    if (Math.abs(diff) < 0.01) {
+                        return `<span style="color: #94a3b8;">-</span>`; // No change
+                    }
+
+                    const isGood = isLowerBetter ? (diff < 0) : (diff > 0);
+                    const colorClass = isGood ? 'trend-up' : 'trend-down';
+                    const icon = diff > 0 ? '▲' : '▼';
+                    
+                    const formattedDiff = Math.abs(diff).toFixed(decimals);
+                    const displayDiff = isPercent ? formattedDiff + '%' : formattedDiff;
+
+                    return `<span class="${colorClass}" style="font-size: 11px; margin-left: 5px;">${icon} ${displayDiff}</span>`;
+                };
+
+                // Get previous row values for comparison
+                const prevRow = index > 0 ? rows[index - 1] : null;
+
+                // Format the values
+                const valPassPct = getPct(row, 'Validation Pass%');
+                const hrs24Pct = getPct(row, '24Hrs Closure%');
+                const npsVal = getPct(row, 'NPS%');
+                const escVal = getPct(row, 'Escalation%');
+                
+                // Calculate trends (only if prevRow exists)
+                const trendVal = prevRow ? getTrendHTML(valPassPct, getPct(prevRow, 'Validation Pass%'), false, true, 1) : '';
+                const trend24 = prevRow ? getTrendHTML(hrs24Pct, getPct(prevRow, '24Hrs Closure%'), false, true, 1) : '';
+                const trendNps = prevRow ? getTrendHTML(npsVal, getPct(prevRow, 'NPS%'), false, true, 1) : '';
+                const trendEsc = prevRow ? getTrendHTML(escVal, getPct(prevRow, 'Escalation%'), true, true, 2) : ''; // Lower is better
+                const trendTat = prevRow ? getTrendHTML(getNum(row, 'E2E TAT'), getNum(prevRow, 'E2E TAT'), true, false, 1) : ''; // Lower is better
+
+                tr.innerHTML = `
+                    <td class="${locClass}">${locVal}</td>
+                    <td>${getStr(row, 'Month')}</td>
+                    <td>${getNum(row, 'Total Pickup').toLocaleString()}</td>
+                    <td>${getNum(row, 'Validation Pass').toLocaleString()}</td>
+                    <td>${valPassPct.toFixed(1)}% ${trendVal}</td>
+                    <td>${getNum(row, 'Delivered').toLocaleString()}</td>
+                    <td>${getNum(row, 'WO Created').toLocaleString()}</td>
+                    <td>${getNum(row, 'Mobile Load').toLocaleString()}</td>
+                    <td>${getNum(row, 'IOT Load').toLocaleString()}</td>
+                    <td>${hrs24Pct.toFixed(1)}% ${trend24}</td>
+                    <td>${getPct(row, '2D TAT%')}%</td>
+                    <td>${getNum(row, 'E2E TAT')} ${trendTat}</td>
+                    <td>${npsVal.toFixed(1)}% ${trendNps}</td>
+                    <td>${escVal.toFixed(2)}% ${trendEsc}</td>
+                    <td>${getStr(row, 'Response%')}</td>
+                    <td>${getNum(row, 'Manpower')}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
     }
 
-    // Format large numbers to K (Thousands)
     const formatK = (val) => {
         if (val >= 1000) return (val / 1000).toFixed(1) + 'K';
         return val;
@@ -431,7 +475,6 @@
 
         const labels = delhiData.map(r => getStr(r, 'Month'));
         
-        // Chart 1: Total Pickup
         const delhiPickup = delhiData.map(r => getNum(r, 'Total Pickup'));
         const blrPickup = blrData.map(r => getNum(r, 'Total Pickup'));
 
@@ -449,9 +492,9 @@
                 plugins: { 
                     legend: { position: 'top' },
                     datalabels: { 
-                        color: '#475569', // Dark grey text
+                        color: '#475569', 
                         anchor: 'end', 
-                        align: 'top', // Top of the bar
+                        align: 'top', 
                         offset: 4,
                         font: { weight: 'bold', size: 11 }, 
                         formatter: (val) => val > 0 ? formatK(val) : '' 
@@ -461,7 +504,6 @@
             }
         });
 
-        // Chart 2: Validation Pass % Trend
         const delhiVal = delhiData.map(r => getPct(r, 'Validation Pass%'));
         const blrVal = blrData.map(r => getPct(r, 'Validation Pass%'));
 
