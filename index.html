@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PUD KPI Dashboard 2026 | Advanced</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- Chart.js DataLabels Plugin to show numbers on charts -->
+    <!-- Chart.js DataLabels Plugin -->
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
@@ -106,8 +106,8 @@
     <div class="header">
         <h1>📈 PUD KPI Dashboard 2026</h1>
         <div class="brand-tabs">
-            <button class="brand-tab" id="tab-oneplus" onclick="fetchData('oneplus', 'tab-oneplus')">OnePlus</button>
-            <button class="brand-tab active" id="tab-oppo" onclick="fetchData('oppo', 'tab-oppo')">OPPO</button>
+            <button class="brand-tab active" id="tab-oneplus" onclick="fetchData('oneplus', 'tab-oneplus')">OnePlus</button>
+            <button class="brand-tab" id="tab-oppo" onclick="fetchData('oppo', 'tab-oppo')">OPPO</button>
             <button class="brand-tab" id="tab-realme" onclick="fetchData('realme', 'tab-realme')">Realme</button>
         </div>
     </div>
@@ -189,8 +189,8 @@
             <canvas id="chartPickup"></canvas>
         </div>
         <div class="chart-card">
-            <h3>Performance Comparison: Best vs Worst Month</h3>
-            <canvas id="chartBestWorst"></canvas>
+            <h3>Validation Pass % Trend (Monthly)</h3>
+            <canvas id="chartValTrend"></canvas>
         </div>
     </div>
 
@@ -238,11 +238,11 @@
         'realme': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRCP-EbzRNgJcN1dL4C9iixV5UC_PId90xwkP8kW9Lvf9J2VKr_mppeJbhHwq1gE3umulgB3mWJM_vb/pub?gid=1966678346&single=true&output=csv'
     };
 
-    let currentBrand = 'oppo'; 
-    let currentTabId = 'tab-oppo';
+    let currentBrand = 'oneplus'; 
+    let currentTabId = 'tab-oneplus';
     let globalData = [];
     let chartPickupInstance = null;
-    let chartBestWorstInstance = null;
+    let chartValTrendInstance = null;
 
     async function fetchData(brand, tabId) {
         currentBrand = brand;
@@ -259,7 +259,6 @@
             if (!response.ok) throw new Error("Network error.");
             const csvText = await response.text();
             
-            // Robust CSV Parser
             const lines = csvText.split('\n').filter(line => line.trim() !== '');
             const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
             globalData = [];
@@ -285,14 +284,11 @@
         }
     }
 
-    // --- FIXED HELPER FUNCTIONS ---
-    
-    // Specifically gets a percentage column (header must contain '%')
+    // Get Percentage (contains %)
     function getPct(row, searchStr) {
         for (const key in row) {
             const cleanKey = key.replace(/[^a-zA-Z0-9%]/g, '').toLowerCase();
             const cleanSearch = searchStr.replace(/[^a-zA-Z0-9%]/g, '').toLowerCase();
-            // Check if key matches and has %
             if (cleanKey === cleanSearch && cleanKey.includes('%')) {
                 const cleaned = row[key].toString().replace(/,/g, '').replace(/[^0-9.]/g, '');
                 return parseFloat(cleaned) || 0;
@@ -301,12 +297,11 @@
         return 0;
     }
 
-    // Specifically gets a raw number column (header must NOT contain '%')
+    // Get Number (does NOT contain %)
     function getNum(row, searchStr) {
         for (const key in row) {
             const cleanKey = key.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
             const cleanSearch = searchStr.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-            // Check if key matches and does NOT have %
             if (cleanKey === cleanSearch && !key.includes('%')) {
                 const cleaned = row[key].toString().replace(/,/g, '').replace(/[^0-9.]/g, '');
                 return parseFloat(cleaned) || 0;
@@ -427,13 +422,19 @@
         });
     }
 
+    // Format large numbers to K (Thousands)
+    const formatK = (val) => {
+        if (val >= 1000) return (val / 1000).toFixed(1) + 'K';
+        return val;
+    };
+
     function renderCharts(delhiData, blrData) {
         if (chartPickupInstance) chartPickupInstance.destroy();
-        if (chartBestWorstInstance) chartBestWorstInstance.destroy();
+        if (chartValTrendInstance) chartValTrendInstance.destroy();
 
         const labels = delhiData.map(r => getStr(r, 'Month'));
         
-        // Chart 1: Total Pickup with Data Labels
+        // Chart 1: Total Pickup
         const delhiPickup = delhiData.map(r => getNum(r, 'Total Pickup'));
         const blrPickup = blrData.map(r => getNum(r, 'Total Pickup'));
 
@@ -450,39 +451,42 @@
                 responsive: true, maintainAspectRatio: false, 
                 plugins: { 
                     legend: { position: 'top' },
-                    datalabels: { color: '#fff', font: { weight: 'bold', size: 10 }, formatter: (val) => val > 0 ? val : '' }
+                    datalabels: { 
+                        color: '#ffffff', // White text
+                        anchor: 'end', 
+                        align: 'top', // Top of the bar
+                        offset: 2,
+                        font: { weight: 'bold', size: 11 }, 
+                        formatter: (val) => val > 0 ? formatK(val) : '' 
+                    }
                 }, 
                 scales: { y: { beginAtZero: true } } 
             }
         });
 
-        // Chart 2: Best vs Worst Month (Validation Pass%)
-        let bestMonth = { val: -1, label: '' };
-        let worstMonth = { val: 101, label: '' };
-        
-        delhiData.forEach(r => {
-            const val = getPct(r, 'Validation Pass%');
-            const label = getStr(r, 'Month');
-            if (val > bestMonth.val) bestMonth = { val, label };
-            if (val < worstMonth.val) worstMonth = { val, label };
-        });
+        // Chart 2: Validation Pass % Trend
+        const delhiVal = delhiData.map(r => getPct(r, 'Validation Pass%'));
+        const blrVal = blrData.map(r => getPct(r, 'Validation Pass%'));
 
-        chartBestWorstInstance = new Chart(document.getElementById('chartBestWorst').getContext('2d'), {
-            type: 'bar',
+        chartValTrendInstance = new Chart(document.getElementById('chartValTrend').getContext('2d'), {
+            type: 'line',
             data: {
-                labels: ['Best Month (' + bestMonth.label + ')', 'Worst Month (' + worstMonth.label + ')'],
-                datasets: [{
-                    label: 'Validation Pass %',
-                    data: [bestMonth.val, worstMonth.val],
-                    backgroundColor: ['#10b981', '#ef4444'],
-                    borderRadius: 4
-                }]
+                labels: labels,
+                datasets: [
+                    { label: 'Delhi', data: delhiVal, borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.1)', tension: 0.3, fill: true },
+                    { label: 'BLR', data: blrVal, borderColor: '#f97316', backgroundColor: 'rgba(249, 115, 22, 0.1)', tension: 0.3, fill: true }
+                ]
             },
             options: { 
                 responsive: true, maintainAspectRatio: false, 
                 plugins: { 
-                    legend: { display: false },
-                    datalabels: { color: '#fff', anchor: 'end', align: 'top', font: { weight: 'bold', size: 14 }, formatter: (val) => val.toFixed(1) + '%' }
+                    legend: { position: 'top' },
+                    datalabels: {
+                        color: '#475569',
+                        align: 'top',
+                        font: { weight: 'bold', size: 10 },
+                        formatter: (val) => val > 0 ? val.toFixed(1) + '%' : ''
+                    }
                 }, 
                 scales: { y: { beginAtZero: true, max: 100 } } 
             }
@@ -503,7 +507,6 @@
         const latestD = delhiData[delhiData.length - 1];
         const prevD = delhiData[delhiData.length - 2];
         
-        // Use getPct to ensure we get percentages correctly
         const dValCurr = getPct(latestD, 'Validation Pass%');
         const dValPrev = getPct(prevD, 'Validation Pass%');
         const dValDiff = dValCurr - dValPrev;
@@ -516,7 +519,6 @@
         const d24Prev = getPct(prevD, '24Hrs Closure%');
         const d24Diff = d24Curr - d24Prev;
 
-        // Build text with correct class names
         const valTrend = dValDiff >= 0 ? `<span class="trend-up">▲ ${dValDiff.toFixed(1)}%</span>` : `<span class="trend-down">▼ ${Math.abs(dValDiff).toFixed(1)}%</span>`;
         hl.innerHTML += `<li><strong>Validation Trend (Delhi):</strong> Current is <strong>${dValCurr.toFixed(1)}%</strong> vs last month <strong>${dValPrev.toFixed(1)}%</strong> (${valTrend})</li>`;
 
@@ -558,8 +560,9 @@
         cl.innerHTML += `<li><strong>Historical Low:</strong> ${worstNps.loc} recorded its lowest NPS of <strong>${worstNps.val.toFixed(1)}%</strong> in ${worstNps.month}.</li>`;
     }
 
+    // Load OnePlus by default
     window.onload = () => {
-        fetchData('oppo', 'tab-oppo'); 
+        fetchData('oneplus', 'tab-oneplus'); 
     };
 </script>
 
