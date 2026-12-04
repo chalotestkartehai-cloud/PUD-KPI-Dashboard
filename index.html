@@ -44,6 +44,11 @@
         .btn-outline { background: white; border: 1px solid var(--border); color: var(--primary); }
         .btn-outline:hover { background: #f8fafc; }
 
+        /* Test Bar */
+        .test-bar { background: #fffbeb; border: 1px solid #fcd34d; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .test-bar input { flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; min-width: 300px; }
+        .test-bar button { padding: 8px 15px; background: #f59e0b; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+
         /* KPI Cards */
         .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
         .kpi-card { background: var(--card-bg); padding: 20px; border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 2px 4px rgba(0,0,0,0.02); position: relative; overflow: hidden;}
@@ -135,16 +140,23 @@
     <div class="header">
         <h1>📈 PUD KPI Dashboard 2026</h1>
         <div class="brand-tabs">
-            <button class="brand-tab" onclick="fetchData('oneplus')">OnePlus</button>
-            <button class="brand-tab active" onclick="fetchData('oppo')">OPPO</button>
-            <button class="brand-tab" onclick="fetchData('realme')">Realme</button>
+            <button class="brand-tab" id="tab-oneplus" onclick="fetchData('oneplus', 'tab-oneplus')">OnePlus</button>
+            <button class="brand-tab active" id="tab-oppo" onclick="fetchData('oppo', 'tab-oppo')">OPPO</button>
+            <button class="brand-tab" id="tab-realme" onclick="fetchData('realme', 'tab-realme')">Realme</button>
         </div>
+    </div>
+
+    <!-- Local Testing Bar -->
+    <div class="test-bar">
+        <strong>Local Testing:</strong> Paste the published CSV link here to view data instantly. 
+        <input type="text" id="manualCsvUrl" placeholder="Paste published Google Sheet CSV URL here..." value="https://docs.google.com/spreadsheets/d/e/2PACX-1vRCP-EbzRNgJcN1dL4C9iixV5UC_PId90xwkP8kW9Lvf9J2VKr_mppeJbhHwq1gE3umulgB3mWJM_vb/pub?gid=307944905&single=true&output=csv">
+        <button onclick="loadManualUrl()">Load Data</button>
     </div>
 
     <!-- Controls Bar -->
     <div class="controls">
         <div style="display: flex; gap: 10px;">
-            <button class="btn btn-primary" onclick="fetchData(currentBrand)">🔄 Sync from Google Sheet</button>
+            <button class="btn btn-primary" onclick="fetchData(currentBrand, currentTabId)">🔄 Sync from Google Sheet</button>
             <button class="btn btn-outline" onclick="document.getElementById('excelUpload').click()">📂 Upload Excel/CSV</button>
             <input type="file" id="excelUpload" style="display: none;" accept=".xlsx, .xls, .csv" onchange="handleFileUpload(event)">
             <button class="btn btn-outline" onclick="openModal()">➕ Add Manual Entry</button>
@@ -273,15 +285,20 @@
     };
 
     let currentBrand = 'oppo'; 
+    let currentTabId = 'tab-oppo';
     let globalData = [];
     let chartPickupInstance = null;
     let chartValidationInstance = null;
 
     // --- CORE FUNCTIONS ---
-    async function fetchData(brand) {
+    async function fetchData(brand, tabId) {
         currentBrand = brand;
+        currentTabId = tabId;
+        
+        // Explicitly manage active tabs
         document.querySelectorAll('.brand-tab').forEach(t => t.classList.remove('active'));
-        event.target.classList.add('active');
+        if (tabId) document.getElementById(tabId).classList.add('active');
+        
         document.getElementById('loading').style.display = 'flex';
         document.getElementById('errorMsg').style.display = 'none';
 
@@ -296,10 +313,48 @@
             globalData = [];
             
             for (let i = 1; i < lines.length; i++) {
-                // This regex splits by comma but ignores commas inside quotes
+                // Split by comma but ignore commas inside quotes
                 const values = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || [];
                 if (values.length < 2) continue; // Skip empty rows
                 
+                const row = {};
+                headers.forEach((header, index) => {
+                    row[header] = values[index] ? values[index].replace(/"/g, '').trim() : '';
+                });
+                globalData.push(row);
+            }
+
+            processAndRender(globalData);
+            document.getElementById('sync-time').innerText = `Synced ${globalData.length} rows • ${new Date().toLocaleTimeString()}`;
+            document.getElementById('loading').style.display = 'none';
+        } catch (error) {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('errorMsg').style.display = 'block';
+            document.getElementById('errorMsg').innerHTML = `<strong>Error:</strong> ${error.message}`;
+        }
+    }
+
+    function loadManualUrl() {
+        const url = document.getElementById('manualCsvUrl').value;
+        if (!url) return alert("Please paste a URL first");
+        fetchDataFromUrl(url);
+    }
+
+    async function fetchDataFromUrl(url) {
+        document.getElementById('loading').style.display = 'flex';
+        document.getElementById('errorMsg').style.display = 'none';
+        try {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error("Network error.");
+            const csvText = await response.text();
+            
+            const lines = csvText.split('\n').filter(line => line.trim() !== '');
+            const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
+            globalData = [];
+            
+            for (let i = 1; i < lines.length; i++) {
+                const values = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || [];
+                if (values.length < 2) continue;
                 const row = {};
                 headers.forEach((header, index) => {
                     row[header] = values[index] ? values[index].replace(/"/g, '').trim() : '';
@@ -536,9 +591,10 @@
         alert("Download Summary Initiated.\n(This would export the filtered table to a CSV file).");
     }
 
-    // Initialize on load
+    // Initialize on load safely
     window.onload = () => {
-        fetchData('oppo'); // Load OPPO by default
+        // Load OPPO by default
+        fetchData('oppo', 'tab-oppo'); 
     };
 </script>
 
