@@ -290,17 +290,19 @@
             if (!response.ok) throw new Error("Network error.");
             const csvText = await response.text();
             
-            // Simple CSV parser
+            // Robust CSV Parser
             const lines = csvText.split('\n').filter(line => line.trim() !== '');
             const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
             globalData = [];
             
             for (let i = 1; i < lines.length; i++) {
-                const values = lines[i].split(',');
-                if (values.length !== headers.length) continue;
+                // This regex splits by comma but ignores commas inside quotes
+                const values = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || [];
+                if (values.length < 2) continue; // Skip empty rows
+                
                 const row = {};
                 headers.forEach((header, index) => {
-                    row[header] = values[index].replace(/"/g, '').trim();
+                    row[header] = values[index] ? values[index].replace(/"/g, '').trim() : '';
                 });
                 globalData.push(row);
             }
@@ -339,8 +341,10 @@
     }
 
     function processAndRender(data) {
-        const delhiData = data.filter(r => getStr(r, 'PUD').includes('Delhi'));
-        const blrData = data.filter(r => getStr(r, 'PUD').includes('BLR'));
+        // Find rows that have a valid PUD name
+        const validData = data.filter(r => getStr(r, 'PUD') !== '-');
+        const delhiData = validData.filter(r => getStr(r, 'PUD').includes('Delhi'));
+        const blrData = validData.filter(r => getStr(r, 'PUD').includes('BLR'));
 
         let totalPickupYTD = 0, delhiPickupYTD = 0, blrPickupYTD = 0;
         let delhiValSum = 0, blrValSum = 0;
@@ -400,7 +404,7 @@
         document.getElementById('kpi-esc-delhi').innerText = delhiEscAvg.toFixed(2) + '%';
         document.getElementById('kpi-esc-blr').innerText = blrEscAvg.toFixed(2) + '%';
 
-        renderTable(data);
+        renderTable(validData);
         renderCharts(delhiData, blrData);
         generateInsights(delhiData, blrData);
     }
