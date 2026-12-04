@@ -44,11 +44,6 @@
         .btn-outline { background: white; border: 1px solid var(--border); color: var(--primary); }
         .btn-outline:hover { background: #f8fafc; }
 
-        /* Test Bar */
-        .test-bar { background: #fffbeb; border: 1px solid #fcd34d; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-        .test-bar input { flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; min-width: 300px; }
-        .test-bar button { padding: 8px 15px; background: #f59e0b; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
-
         /* KPI Cards */
         .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
         .kpi-card { background: var(--card-bg); padding: 20px; border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 2px 4px rgba(0,0,0,0.02); position: relative; overflow: hidden;}
@@ -66,8 +61,13 @@
         .insight-box.good { border-top: 3px solid var(--success); }
         .insight-box.bad { border-top: 3px solid var(--danger); }
         .insight-list { list-style: none; font-size: 13px; }
-        .insight-list li { margin-bottom: 8px; padding-left: 15px; position: relative; }
+        .insight-list li { margin-bottom: 10px; padding-left: 15px; position: relative; line-height: 1.4; }
         .insight-list li::before { content: '•'; position: absolute; left: 0; color: var(--secondary); }
+        
+        /* Trend Colors */
+        .trend-up { color: var(--success); font-weight: bold; }
+        .trend-down { color: var(--danger); font-weight: bold; }
+        .trend-neutral { color: var(--secondary); font-weight: bold; }
 
         /* Charts */
         .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px; }
@@ -146,13 +146,6 @@
         </div>
     </div>
 
-    <!-- Local Testing Bar -->
-    <div class="test-bar">
-        <strong>Local Testing:</strong> Paste the published CSV link here to view data instantly. 
-        <input type="text" id="manualCsvUrl" placeholder="Paste published Google Sheet CSV URL here..." value="https://docs.google.com/spreadsheets/d/e/2PACX-1vRCP-EbzRNgJcN1dL4C9iixV5UC_PId90xwkP8kW9Lvf9J2VKr_mppeJbhHwq1gE3umulgB3mWJM_vb/pub?gid=307944905&single=true&output=csv">
-        <button onclick="loadManualUrl()">Load Data</button>
-    </div>
-
     <!-- Controls Bar -->
     <div class="controls">
         <div style="display: flex; gap: 10px;">
@@ -217,13 +210,13 @@
     <!-- Highlights & Insights -->
     <div class="insights-grid">
         <div class="insight-box good">
-            <h3>🏆 Key Highlights</h3>
+            <h3>🏆 Key Highlights & Positive Trends</h3>
             <ul class="insight-list" id="highlightsList">
                 <li>Loading insights...</li>
             </ul>
         </div>
         <div class="insight-box bad">
-            <h3>⚠️ Areas of Concern</h3>
+            <h3>⚠️ Areas of Concern & Negative Trends</h3>
             <ul class="insight-list" id="concernsList">
                 <li>Loading insights...</li>
             </ul>
@@ -313,48 +306,9 @@
             globalData = [];
             
             for (let i = 1; i < lines.length; i++) {
-                // Split by comma but ignore commas inside quotes
                 const values = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || [];
-                if (values.length < 2) continue; // Skip empty rows
+                if (values.length < 2) continue; 
                 
-                const row = {};
-                headers.forEach((header, index) => {
-                    row[header] = values[index] ? values[index].replace(/"/g, '').trim() : '';
-                });
-                globalData.push(row);
-            }
-
-            processAndRender(globalData);
-            document.getElementById('sync-time').innerText = `Synced ${globalData.length} rows • ${new Date().toLocaleTimeString()}`;
-            document.getElementById('loading').style.display = 'none';
-        } catch (error) {
-            document.getElementById('loading').style.display = 'none';
-            document.getElementById('errorMsg').style.display = 'block';
-            document.getElementById('errorMsg').innerHTML = `<strong>Error:</strong> ${error.message}`;
-        }
-    }
-
-    function loadManualUrl() {
-        const url = document.getElementById('manualCsvUrl').value;
-        if (!url) return alert("Please paste a URL first");
-        fetchDataFromUrl(url);
-    }
-
-    async function fetchDataFromUrl(url) {
-        document.getElementById('loading').style.display = 'flex';
-        document.getElementById('errorMsg').style.display = 'none';
-        try {
-            const response = await fetch(url);
-            if (!response.ok) throw new Error("Network error.");
-            const csvText = await response.text();
-            
-            const lines = csvText.split('\n').filter(line => line.trim() !== '');
-            const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
-            globalData = [];
-            
-            for (let i = 1; i < lines.length; i++) {
-                const values = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || [];
-                if (values.length < 2) continue;
                 const row = {};
                 headers.forEach((header, index) => {
                     row[header] = values[index] ? values[index].replace(/"/g, '').trim() : '';
@@ -396,7 +350,6 @@
     }
 
     function processAndRender(data) {
-        // Find rows that have a valid PUD name
         const validData = data.filter(r => getStr(r, 'PUD') !== '-');
         const delhiData = validData.filter(r => getStr(r, 'PUD').includes('Delhi'));
         const blrData = validData.filter(r => getStr(r, 'PUD').includes('BLR'));
@@ -461,7 +414,7 @@
 
         renderTable(validData);
         renderCharts(delhiData, blrData);
-        generateInsights(delhiData, blrData);
+        generateInsights(delhiData, blrData); // Pass arrays here
     }
 
     function renderTable(data) {
@@ -472,7 +425,6 @@
             const locVal = getStr(row, 'PUD');
             const locClass = locVal.includes('Delhi') ? 'loc-delhi' : 'loc-blr';
             
-            // Format %
             const valPassPct = getNum(row, 'Validation Pass%').toFixed(1) + '%';
             const hrs24Pct = getNum(row, '24Hrs Closure%').toFixed(1) + '%';
             const npsVal = getNum(row, 'NPS%').toFixed(1) + '%';
@@ -536,40 +488,84 @@
         });
     }
 
-    function generateInsights(delhi, blr) {
+    // --- ADVANCED INSIGHTS GENERATOR ---
+    function generateInsights(delhiData, blrData) {
         const hl = document.getElementById('highlightsList');
         const cl = document.getElementById('concernsList');
         hl.innerHTML = ''; cl.innerHTML = '';
 
+        if (delhiData.length < 2 && blrData.length < 2) {
+            hl.innerHTML = '<li>Not enough data to generate MoM trends.</li>';
+            cl.innerHTML = '<li>Not enough data to generate MoM trends.</li>';
+            return;
+        }
+
+        // Use the latest 2 months of Delhi as the primary comparison
+        const latestD = delhiData[delhiData.length - 1];
+        const prevD = delhiData[delhiData.length - 2];
+        
+        const latestB = blrData[blrData.length - 1];
+        const prevB = blrData[blrData.length - 2];
+
+        // 1. MoM Trend Logic (Validation Pass%)
+        const dValCurr = getNum(latestD, 'Validation Pass%');
+        const dValPrev = getNum(prevD, 'Validation Pass%');
+        const dValDiff = dValCurr - dValPrev;
+        const dValTrendClass = dValDiff >= 0 ? 'trend-up' : 'trend-down';
+        const dValTrendIcon = dValDiff >= 0 ? '▲' : '▼';
+
+        // 2. MoM Trend Logic (NPS%)
+        const dNpsCurr = getNum(latestD, 'NPS%');
+        const dNpsPrev = getNum(prevD, 'NPS%');
+        const dNpsDiff = dNpsCurr - dNpsPrev;
+        const dNpsTrendClass = dNpsDiff >= 0 ? 'trend-up' : 'trend-down';
+        const dNpsTrendIcon = dNpsDiff >= 0 ? '▲' : '▼';
+
+        // 3. MoM Trend Logic (24Hrs Closure%)
+        const d24Curr = getNum(latestD, '24Hrs Closure%');
+        const d24Prev = getNum(prevD, '24Hrs Closure%');
+        const d24Diff = d24Curr - d24Prev;
+        const d24TrendClass = d24Diff >= 0 ? 'trend-up' : 'trend-down';
+        const d24TrendIcon = d24Diff >= 0 ? '▲' : '▼';
+
+        // 4. MoM Trend Logic (E2E TAT) - Lower is better
+        const dTatCurr = getNum(latestD, 'E2E TAT');
+        const dTatPrev = getNum(prevD, 'E2E TAT');
+        const dTatDiff = dTatCurr - dTatPrev;
+        const dTatTrendClass = dTatDiff <= 0 ? 'trend-up' : 'trend-down'; // Lower is better
+        const dTatTrendIcon = dTatDiff <= 0 ? '▼' : '▲';
+
+        // --- BUILD HIGHLIGHTS ---
+        hl.innerHTML += `<li><strong>Validation Trend (Delhi):</strong> Current is <strong>${dValCurr.toFixed(1)}%</strong> vs last month <strong>${dValPrev.toFixed(1)}%</strong> (<span class="${dValTrendClass}">${dValTrendIcon} ${Math.abs(dValDiff).toFixed(1)}%</span>)</li>`;
+        hl.innerHTML += `<li><strong>NPS Trend (Delhi):</strong> Current is <strong>${dNpsCurr.toFixed(1)}%</strong> vs last month <strong>${dNpsPrev.toFixed(1)}%</strong> (<span class="${dNpsTrendClass}">${dNpsTrendIcon} ${Math.abs(dNpsDiff).toFixed(1)}%</span>)</li>`;
+        hl.innerHTML += `<li><strong>24Hrs Closure Trend (Delhi):</strong> Improved from <strong>${d24Prev.toFixed(1)}%</strong> to <strong>${d24Curr.toFixed(1)}%</strong> (<span class="${d24TrendClass}">${d24TrendIcon} ${Math.abs(d24Diff).toFixed(1)}%</span>)</li>`;
+
+        // Find Best Historical Validation
         let bestVal = { val: -1, month: '', loc: '' };
-        let worstVal = { val: 101, month: '', loc: '' };
-        let worstNps = { val: 101, month: '', loc: '' };
-        let worstTat = { val: -1, month: '', loc: '' };
-
-        [...delhi, ...blr].forEach(r => {
-            const loc = getStr(r, 'PUD').includes('Delhi') ? 'Delhi' : 'BLR';
-            const month = getStr(r, 'Month');
-            
+        [...delhiData, ...blrData].forEach(r => {
             const val = getNum(r, 'Validation Pass%');
-            if (val > bestVal.val) bestVal = { val, month, loc };
-            if (val < worstVal.val) worstVal = { val, month, loc };
-
-            const nps = getNum(r, 'NPS%');
-            if (nps < worstNps.val) worstNps = { val: nps, month, loc };
-
-            const e2e = getNum(r, 'E2E TAT');
-            if (e2e > worstTat.val) worstTat = { val: e2e, month, loc };
+            if (val > bestVal.val) bestVal = { val, month: getStr(r, 'Month'), loc: getStr(r, 'PUD') };
         });
+        hl.innerHTML += `<li><strong>Historical Peak:</strong> ${bestVal.loc} hit a record Validation Pass of <strong>${bestVal.val.toFixed(1)}%</strong> in ${bestVal.month}.</li>`;
 
-        // Add Highlights
-        hl.innerHTML += `<li><strong>Peak Validation:</strong> ${bestVal.loc} achieved the highest validation pass rate of <strong>${bestVal.val.toFixed(1)}%</strong> in ${bestVal.month}.</li>`;
-        hl.innerHTML += `<li><strong>Volume Trend:</strong> Total pickups have remained stable with a combined YTD of over ${document.getElementById('kpi-pickup').innerText}.</li>`;
-        hl.innerHTML += `<li><strong>NPS Benchmark:</strong> Overall NPS is currently tracking at <strong>${document.getElementById('kpi-nps').innerText}</strong>.</li>`;
 
-        // Add Concerns
-        cl.innerHTML += `<li><strong>Validation Drop:</strong> ${worstVal.loc} dropped to a low of <strong>${worstVal.val.toFixed(1)}%</strong> in ${worstVal.month}.</li>`;
-        cl.innerHTML += `<li><strong>NPS Alert:</strong> ${worstNps.loc} recorded its lowest NPS of <strong>${worstNps.val.toFixed(1)}%</strong> in ${worstNps.month}.</li>`;
-        cl.innerHTML += `<li><strong>TAT Spike:</strong> E2E TAT reached a peak of <strong>${worstTat.val} days</strong> for ${worstTat.loc} in ${worstTat.month}.</li>`;
+        // --- BUILD CONCERNS ---
+        cl.innerHTML += `<li><strong>E2E TAT Trend (Delhi):</strong> Currently at <strong>${dTatCurr} days</strong> vs <strong>${dTatPrev} days</strong> last month (<span class="${dTatTrendClass}">${dTatTrendIcon} ${Math.abs(dTatDiff)} days</span>). ${dTatDiff > 0 ? 'Needs immediate attention.' : ''}</li>`;
+        
+        if (dValDiff < 0) {
+            cl.innerHTML += `<li><strong>Validation Drop:</strong> Delhi saw a decline of <strong>${Math.abs(dValDiff).toFixed(1)}%</strong> in Validation Pass% this month.</li>`;
+        }
+        if (dNpsDiff < 0) {
+            cl.innerHTML += `<li><strong>NPS Alert:</strong> Customer satisfaction dropped by <strong>${Math.abs(dNpsDiff).toFixed(1)}%</strong> for Delhi.</li>`;
+        }
+
+        // Find Worst Historical NPS
+        let worstNps = { val: 101, month: '', loc: '' };
+        [...delhiData, ...blrData].forEach(r => {
+            const nps = getNum(r, 'NPS%');
+            if (nps < worstNps.val) worstNps = { val: nps, month: getStr(r, 'Month'), loc: getStr(r, 'PUD') };
+        });
+        cl.innerHTML += `<li><strong>Historical Low:</strong> ${worstNps.loc} recorded its lowest NPS of <strong>${worstNps.val.toFixed(1)}%</strong> in ${worstNps.month}.</li>`;
     }
 
     // --- UTILITIES ---
@@ -593,8 +589,7 @@
 
     // Initialize on load safely
     window.onload = () => {
-        // Load OPPO by default
-        fetchData('oppo', 'tab-oppo'); 
+        fetchData('oppo', 'tab-oppo'); // Load OPPO by default
     };
 </script>
 
