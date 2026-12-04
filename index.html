@@ -92,18 +92,8 @@
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         #errorMsg { display: none; background: #fee2e2; color: #991b1b; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #f87171; }
 
-        /* Manual Entry Modal */
-        .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 10000; justify-content: center; align-items: center; }
-        .modal-content { background: white; padding: 25px; border-radius: 10px; width: 90%; max-width: 600px; max-height: 90vh; overflow-y: auto;}
-        .modal-content h2 { margin-bottom: 15px; font-size: 18px; }
-        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .form-group { display: flex; flex-direction: column; }
-        .form-group label { font-size: 11px; font-weight: bold; color: var(--secondary); margin-bottom: 3px; }
-        .form-group input, .form-group select { padding: 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 13px; }
-
         @media (max-width: 900px) { 
             .charts-grid, .insights-grid { grid-template-columns: 1fr; } 
-            .form-grid { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -112,26 +102,6 @@
 <div id="loading">
     <div class="spinner"></div>
     <h2>Fetching Live Data...</h2>
-</div>
-
-<!-- Manual Entry Modal -->
-<div id="manualModal" class="modal">
-    <div class="modal-content">
-        <h2>Add Manual Data Entry</h2>
-        <div class="form-grid">
-            <div class="form-group"><label>PUD</label><select id="m-pud"><option>PUD Delhi</option><option>PUD BLR</option></select></div>
-            <div class="form-group"><label>Month</label><input type="text" id="m-month" placeholder="e.g., Dec"></div>
-            <div class="form-group"><label>Total Pickup</label><input type="number" id="m-pickup"></div>
-            <div class="form-group"><label>Validation Pass%</label><input type="text" id="m-val" placeholder="e.g., 55.5%"></div>
-            <div class="form-group"><label>24Hrs Closure%</label><input type="text" id="m-24hr" placeholder="e.g., 85%"></div>
-            <div class="form-group"><label>NPS%</label><input type="text" id="m-nps" placeholder="e.g., 60%"></div>
-            <div class="form-group"><label>Escalation%</label><input type="text" id="m-esc" placeholder="e.g., 2.5%"></div>
-        </div>
-        <div style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
-            <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
-            <button class="btn btn-accent" onclick="saveManualEntry()">Save Entry</button>
-        </div>
-    </div>
 </div>
 
 <div class="container">
@@ -150,17 +120,10 @@
     <div class="controls">
         <div style="display: flex; gap: 10px;">
             <button class="btn btn-primary" onclick="fetchData(currentBrand, currentTabId)">🔄 Sync from Google Sheet</button>
-            <button class="btn btn-outline" onclick="document.getElementById('excelUpload').click()">📂 Upload Excel/CSV</button>
-            <input type="file" id="excelUpload" style="display: none;" accept=".xlsx, .xls, .csv" onchange="handleFileUpload(event)">
-            <button class="btn btn-outline" onclick="openModal()">➕ Add Manual Entry</button>
         </div>
-        <div>
-            <button class="btn btn-accent" onclick="downloadSummary()">⬇ Download Summary</button>
+        <div class="sync-info" style="font-size: 13px; color: var(--secondary);">
+            <span>🟢 Live Data Synced</span> <span id="sync-time" style="margin-left: 10px;">-</span>
         </div>
-    </div>
-
-    <div class="sync-bar" style="background: var(--card-bg); padding: 10px 15px; border-radius: 8px; border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; font-size: 13px;">
-        <div class="sync-info"><span>🟢 Live Data Synced</span> <span id="sync-time" style="margin-left: 10px; color: var(--secondary);">-</span></div>
     </div>
 
     <!-- KPIs -->
@@ -223,15 +186,15 @@
         </div>
     </div>
 
-    <!-- Charts -->
+    <!-- Charts (Replaced with Impactful Metrics) -->
     <div class="charts-grid">
         <div class="chart-card">
-            <h3>Total Pickup Raised (Monthly)</h3>
+            <h3>Volume Trend: Total Pickups (Monthly)</h3>
             <canvas id="chartPickup"></canvas>
         </div>
         <div class="chart-card">
-            <h3>Validation Pass % (Delhi vs BLR)</h3>
-            <canvas id="chartValidation"></canvas>
+            <h3>Efficiency Trend: E2E Turnaround Time (Days) - Lower is Better</h3>
+            <canvas id="chartTAT"></canvas>
         </div>
     </div>
 
@@ -270,7 +233,6 @@
 </div>
 
 <script>
-    // --- CSV URLs ---
     const SHEET_URLS = {
         'oneplus': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRCP-EbzRNgJcN1dL4C9iixV5UC_PId90xwkP8kW9Lvf9J2VKr_mppeJbhHwq1gE3umulgB3mWJM_vb/pub?gid=0&single=true&output=csv',
         'oppo': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRCP-EbzRNgJcN1dL4C9iixV5UC_PId90xwkP8kW9Lvf9J2VKr_mppeJbhHwq1gE3umulgB3mWJM_vb/pub?gid=307944905&single=true&output=csv',
@@ -281,14 +243,12 @@
     let currentTabId = 'tab-oppo';
     let globalData = [];
     let chartPickupInstance = null;
-    let chartValidationInstance = null;
+    let chartTATInstance = null;
 
-    // --- CORE FUNCTIONS ---
     async function fetchData(brand, tabId) {
         currentBrand = brand;
         currentTabId = tabId;
         
-        // Explicitly manage active tabs
         document.querySelectorAll('.brand-tab').forEach(t => t.classList.remove('active'));
         if (tabId) document.getElementById(tabId).classList.add('active');
         
@@ -300,7 +260,6 @@
             if (!response.ok) throw new Error("Network error.");
             const csvText = await response.text();
             
-            // Robust CSV Parser
             const lines = csvText.split('\n').filter(line => line.trim() !== '');
             const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
             globalData = [];
@@ -326,7 +285,6 @@
         }
     }
 
-    // Helper to find key (Fuzzy match)
     function getKey(row, searchStr) {
         const cleanSearch = searchStr.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
         for (const key in row) {
@@ -336,7 +294,6 @@
         return null;
     }
 
-    // Helper to extract number (strips %, commas, spaces)
     function getNum(row, searchStr) {
         const key = getKey(row, searchStr);
         if (!key || !row[key]) return 0;
@@ -391,7 +348,6 @@
         const blrNps = blrData.length ? getNum(blrData[blrData.length - 1], 'NPS%') : 0;
         const overallNps = delhiNps > 0 && blrNps > 0 ? ((delhiNps + blrNps) / 2).toFixed(1) : '-';
 
-        // Update KPIs
         document.getElementById('kpi-pickup').innerText = totalPickupYTD.toLocaleString();
         document.getElementById('kpi-pickup-delhi').innerText = delhiPickupYTD.toLocaleString();
         document.getElementById('kpi-pickup-blr').innerText = blrPickupYTD.toLocaleString();
@@ -414,7 +370,7 @@
 
         renderTable(validData);
         renderCharts(delhiData, blrData);
-        generateInsights(delhiData, blrData); // Pass arrays here
+        generateInsights(delhiData, blrData); 
     }
 
     function renderTable(data) {
@@ -453,15 +409,16 @@
         });
     }
 
+    // --- UPDATED CHARTS ---
     function renderCharts(delhiData, blrData) {
         if (chartPickupInstance) chartPickupInstance.destroy();
-        if (chartValidationInstance) chartValidationInstance.destroy();
+        if (chartTATInstance) chartTATInstance.destroy();
 
         const labels = delhiData.map(r => getStr(r, 'Month'));
+        
+        // Chart 1: Total Pickup
         const delhiPickup = delhiData.map(r => getNum(r, 'Total Pickup'));
         const blrPickup = blrData.map(r => getNum(r, 'Total Pickup'));
-        const delhiVal = delhiData.map(r => getNum(r, 'Validation Pass%'));
-        const blrVal = blrData.map(r => getNum(r, 'Validation Pass%'));
 
         chartPickupInstance = new Chart(document.getElementById('chartPickup').getContext('2d'), {
             type: 'bar',
@@ -472,23 +429,35 @@
                     { label: 'BLR', data: blrPickup, backgroundColor: '#f97316', borderRadius: 4 }
                 ]
             },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true } } }
+            options: { 
+                responsive: true, maintainAspectRatio: false, 
+                plugins: { legend: { position: 'top' } }, 
+                scales: { y: { beginAtZero: true } } 
+            }
         });
 
-        chartValidationInstance = new Chart(document.getElementById('chartValidation').getContext('2d'), {
+        // Chart 2: E2E TAT (Turnaround Time)
+        const delhiTat = delhiData.map(r => getNum(r, 'E2E TAT'));
+        const blrTat = blrData.map(r => getNum(r, 'E2E TAT'));
+
+        chartTATInstance = new Chart(document.getElementById('chartTAT').getContext('2d'), {
             type: 'line',
             data: {
                 labels: labels,
                 datasets: [
-                    { label: 'Delhi', data: delhiVal, borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.1)', tension: 0.3, fill: true },
-                    { label: 'BLR', data: blrVal, borderColor: '#f97316', backgroundColor: 'rgba(249, 115, 22, 0.1)', tension: 0.3, fill: true }
+                    { label: 'Delhi TAT (Days)', data: delhiTat, borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.1)', tension: 0.3, fill: true },
+                    { label: 'BLR TAT (Days)', data: blrTat, borderColor: '#f97316', backgroundColor: 'rgba(249, 115, 22, 0.1)', tension: 0.3, fill: true }
                 ]
             },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, max: 100 } } }
+            options: { 
+                responsive: true, maintainAspectRatio: false, 
+                plugins: { legend: { position: 'top' } }, 
+                scales: { y: { beginAtZero: true, title: { display: true, text: 'Days' } } } 
+            }
         });
     }
 
-    // --- ADVANCED INSIGHTS GENERATOR ---
+    // --- ADVANCED INSIGHTS GENERATOR (FIXED) ---
     function generateInsights(delhiData, blrData) {
         const hl = document.getElementById('highlightsList');
         const cl = document.getElementById('concernsList');
@@ -500,39 +469,35 @@
             return;
         }
 
-        // Use the latest 2 months of Delhi as the primary comparison
         const latestD = delhiData[delhiData.length - 1];
         const prevD = delhiData[delhiData.length - 2];
         
-        const latestB = blrData[blrData.length - 1];
-        const prevB = blrData[blrData.length - 2];
-
-        // 1. MoM Trend Logic (Validation Pass%)
+        // 1. MoM Trend (Validation Pass%)
         const dValCurr = getNum(latestD, 'Validation Pass%');
         const dValPrev = getNum(prevD, 'Validation Pass%');
         const dValDiff = dValCurr - dValPrev;
         const dValTrendClass = dValDiff >= 0 ? 'trend-up' : 'trend-down';
         const dValTrendIcon = dValDiff >= 0 ? '▲' : '▼';
 
-        // 2. MoM Trend Logic (NPS%)
+        // 2. MoM Trend (NPS%)
         const dNpsCurr = getNum(latestD, 'NPS%');
         const dNpsPrev = getNum(prevD, 'NPS%');
         const dNpsDiff = dNpsCurr - dNpsPrev;
         const dNpsTrendClass = dNpsDiff >= 0 ? 'trend-up' : 'trend-down';
         const dNpsTrendIcon = dNpsDiff >= 0 ? '▲' : '▼';
 
-        // 3. MoM Trend Logic (24Hrs Closure%)
+        // 3. MoM Trend (24Hrs Closure%)
         const d24Curr = getNum(latestD, '24Hrs Closure%');
         const d24Prev = getNum(prevD, '24Hrs Closure%');
         const d24Diff = d24Curr - d24Prev;
         const d24TrendClass = d24Diff >= 0 ? 'trend-up' : 'trend-down';
         const d24TrendIcon = d24Diff >= 0 ? '▲' : '▼';
 
-        // 4. MoM Trend Logic (E2E TAT) - Lower is better
+        // 4. MoM Trend (E2E TAT) - Lower is better
         const dTatCurr = getNum(latestD, 'E2E TAT');
         const dTatPrev = getNum(prevD, 'E2E TAT');
         const dTatDiff = dTatCurr - dTatPrev;
-        const dTatTrendClass = dTatDiff <= 0 ? 'trend-up' : 'trend-down'; // Lower is better
+        const dTatTrendClass = dTatDiff <= 0 ? 'trend-up' : 'trend-down'; 
         const dTatTrendIcon = dTatDiff <= 0 ? '▼' : '▲';
 
         // --- BUILD HIGHLIGHTS ---
@@ -540,7 +505,6 @@
         hl.innerHTML += `<li><strong>NPS Trend (Delhi):</strong> Current is <strong>${dNpsCurr.toFixed(1)}%</strong> vs last month <strong>${dNpsPrev.toFixed(1)}%</strong> (<span class="${dNpsTrendClass}">${dNpsTrendIcon} ${Math.abs(dNpsDiff).toFixed(1)}%</span>)</li>`;
         hl.innerHTML += `<li><strong>24Hrs Closure Trend (Delhi):</strong> Improved from <strong>${d24Prev.toFixed(1)}%</strong> to <strong>${d24Curr.toFixed(1)}%</strong> (<span class="${d24TrendClass}">${d24TrendIcon} ${Math.abs(d24Diff).toFixed(1)}%</span>)</li>`;
 
-        // Find Best Historical Validation
         let bestVal = { val: -1, month: '', loc: '' };
         [...delhiData, ...blrData].forEach(r => {
             const val = getNum(r, 'Validation Pass%');
@@ -559,7 +523,6 @@
             cl.innerHTML += `<li><strong>NPS Alert:</strong> Customer satisfaction dropped by <strong>${Math.abs(dNpsDiff).toFixed(1)}%</strong> for Delhi.</li>`;
         }
 
-        // Find Worst Historical NPS
         let worstNps = { val: 101, month: '', loc: '' };
         [...delhiData, ...blrData].forEach(r => {
             const nps = getNum(r, 'NPS%');
@@ -568,28 +531,8 @@
         cl.innerHTML += `<li><strong>Historical Low:</strong> ${worstNps.loc} recorded its lowest NPS of <strong>${worstNps.val.toFixed(1)}%</strong> in ${worstNps.month}.</li>`;
     }
 
-    // --- UTILITIES ---
-    function openModal() { document.getElementById('manualModal').style.display = 'flex'; }
-    function closeModal() { document.getElementById('manualModal').style.display = 'none'; }
-    
-    function saveManualEntry() {
-        alert("Manual entry saved! (This would update the table dynamically).");
-        closeModal();
-    }
-
-    function handleFileUpload(event) {
-        const file = event.target.files[0];
-        if (!file) return;
-        alert("File Upload Initiated: " + file.name + "\n(This would parse the Excel/CSV and update the dashboard).");
-    }
-
-    function downloadSummary() {
-        alert("Download Summary Initiated.\n(This would export the filtered table to a CSV file).");
-    }
-
-    // Initialize on load safely
     window.onload = () => {
-        fetchData('oppo', 'tab-oppo'); // Load OPPO by default
+        fetchData('oppo', 'tab-oppo'); 
     };
 </script>
 
